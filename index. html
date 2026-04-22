@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>SIM Dicky - Sistem Informasi Mapping</title>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.3/dist/leaflet.css"/>
+
+    <style>
+        body { margin:0; font-family: 'Segoe UI', sans-serif; }
+
+        #judul {
+            background: linear-gradient(135deg, #0f2027, #203a43, #2c5364);
+            color:white;
+            text-align:center;
+            padding:15px;
+            font-size:20px;
+            font-weight:bold;
+            letter-spacing:1px;
+        }
+
+        #subjudul {
+            text-align:center;
+            font-size:12px;
+            color:#ccc;
+            margin-top:-10px;
+            margin-bottom:5px;
+        }
+
+        #map { height: 90vh; }
+    </style>
+</head>
+<body>
+
+<div id="judul">🌐 SIM Dicky</div>
+<div id="subjudul">Sistem Informasi Mapping Kampus INSTIPER Yogyakarta</div>
+<div id="map"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.3/dist/leaflet.js"></script>
+
+<script>
+
+// INIT MAP
+var map = L.map('map').setView([-7.7619,110.4096],17);
+
+// BASEMAP
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+
+// WARNA BAGUS (TIDAK NORAK)
+var warna = ["#3498db","#e74c3c","#2ecc71","#9b59b6","#f39c12"];
+
+function getColor(i){
+    return warna[i % warna.length];
+}
+
+// HITUNG LUAS
+function hitungLuas(coords){
+    let area = 0;
+    for(let i=0;i<coords.length;i++){
+        let j = (i+1)%coords.length;
+        area += coords[i][1]*coords[j][0];
+        area -= coords[j][1]*coords[i][0];
+    }
+    return Math.abs(area * 12365);
+}
+
+// QUERY INSTIPER
+var query = `
+[out:json][timeout:25];
+(
+  way["building"](poly:"-7.7627 110.4087 -7.7627 110.4105 -7.7608 110.4105 -7.7608 110.4087");
+);
+out body;
+>;
+out skel qt;
+`;
+
+fetch("https://overpass-api.de/api/interpreter", {
+    method: "POST",
+    body: query
+})
+.then(res => res.json())
+.then(data => {
+
+    var nodes = {};
+    var index = 0;
+
+    data.elements.forEach(el => {
+        if(el.type === "node"){
+            nodes[el.id] = [el.lat, el.lon];
+        }
+    });
+
+    data.elements.forEach(el => {
+        if(el.type === "way"){
+
+            var coords = el.nodes.map(n => nodes[n]);
+
+            var luas = hitungLuas(coords).toFixed(0);
+            var color = getColor(index++);
+
+            var poly = L.polygon(coords, {
+                color: color,
+                fillColor: color,
+                fillOpacity: 0.6
+            }).addTo(map);
+
+            var nama = el.tags && el.tags.name ? el.tags.name : "Gedung Kampus";
+
+            poly.bindPopup(`
+                <b>${nama}</b><br>
+                Luas: ${luas} m²
+            `);
+        }
+    });
+
+});
+
+</script>
+
+</body>
+</html>
